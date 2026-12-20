@@ -107,7 +107,7 @@ Not done yet, help is welcome:
 - [esp32-p4-mijia-panel](https://github.com/SmartArduino/esp32-p4-mijia-panel): Mi Home control panel
 - [esp32-p4-home-hub](https://github.com/SmartArduino/esp32-p4-home-hub): a small smart home hub
 - [esp32-p4-ha-panel](https://github.com/SmartArduino/esp32-p4-ha-panel): Home Assistant panel with camera streaming
-- [esp32-p4-airscope](https://github.com/SmartArduino/esp32-p4-airscope): Wi-Fi and Bluetooth spectrum viewer
+- [esp32-p4-airscope](https://github.com/SmartArduino/esp32-p4-airscope): dual-band Wi-Fi analyzer and BLE scanner
 - [xiaozhi-esp32-p4-a](https://github.com/SmartArduino/xiaozhi-esp32-p4-a): XiaoZhi AI voice assistant
 - [awesome-esp32-p4](https://github.com/SmartArduino/awesome-esp32-p4): a list of ESP32-P4 projects
 

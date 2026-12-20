@@ -105,7 +105,7 @@ bash test/run.sh        # 在 Linux 或 WSL 里运行，需要 GCC、CMake、Nin
 - [esp32-p4-mijia-panel](https://github.com/SmartArduino/esp32-p4-mijia-panel)：米家中控屏
 - [esp32-p4-home-hub](https://github.com/SmartArduino/esp32-p4-home-hub)：精简版智能家居网关
 - [esp32-p4-ha-panel](https://github.com/SmartArduino/esp32-p4-ha-panel)：Home Assistant 面板，带摄像头推流
-- [esp32-p4-airscope](https://github.com/SmartArduino/esp32-p4-airscope)：Wi-Fi 和蓝牙频谱观察
+- [esp32-p4-airscope](https://github.com/SmartArduino/esp32-p4-airscope)：双频 Wi-Fi 分析仪和 BLE 扫描
 - [xiaozhi-esp32-p4-a](https://github.com/SmartArduino/xiaozhi-esp32-p4-a)：小智 AI 语音助手
 - [awesome-esp32-p4](https://github.com/SmartArduino/awesome-esp32-p4)：ESP32-P4 项目列表
 
