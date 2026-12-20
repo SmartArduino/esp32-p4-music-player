@@ -1,0 +1,3 @@
+[submodule "third_party/ESPP4-A"]
+	path = third_party/ESPP4-A
+	url = https://github.com/SmartArduino/ESPP4-A

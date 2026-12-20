@@ -1,0 +1,30 @@
+esp32-p4-music-player
+Copyright 2026 SmartArduino
+
+Licensed under the Apache License, Version 2.0 (see LICENSE), except:
+
+- third_party/ESPP4-A (git submodule)
+  Board files for the ESPP4-A dev board. Apache-2.0, with exceptions listed
+  in third_party/ESPP4-A/NOTICE. This project builds only the board
+  definition, the generated board code and components/gc4023 from it.
+
+- third_party/minimp3/minimp3.h
+  MP3 decoder by lieff, https://github.com/lieff/minimp3 at commit
+  8e80fbdd10970cdb93afc9d0f7ce6631537ee787, unmodified. CC0-1.0
+  (third_party/minimp3/LICENSE).
+
+- main/font_cn_20.c, main/font_cn_28.c
+  Glyph subsets of Source Han Sans SC. SIL Open Font License 1.1
+  (main/font_cn.LICENSE.txt).
+
+- main/gbk_table.c
+  GBK to Unicode mapping generated from the Python standard library codec
+  by tools/generate_gbk.py.
+
+- test/fixtures/*.mp3
+  Sine tones generated for the tests with FFmpeg. No recorded music.
+
+Components fetched by the ESP-IDF component manager at build time (LVGL,
+esp_lvgl_port, esp_board_manager, esp_codec_dev, esp_jpeg and their
+dependencies) keep their own licenses. Versions are pinned in
+main/idf_component.yml.
