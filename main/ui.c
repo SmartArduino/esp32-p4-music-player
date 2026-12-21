@@ -1,6 +1,9 @@
-// Portrait 480 x 854 touch interface: a library list and a now-playing page.
+// Portrait 480 x 854 touch interface: a page to pick the source and what to
+// play, a now-playing page, and a settings sheet for Wi-Fi.
 #include "app.h"
+#include "ams.h"
 #include "font_cn.h"
+#include "net.h"
 
 #include "lvgl.h"
 
@@ -14,7 +17,7 @@
 #define DIM     lv_color_hex(0x8C95A6)
 #define ACCENT  lv_color_hex(0x35D6A0)
 
-enum { LYRIC_ROWS = 3, FULL_ROWS = 7 };
+enum { LYRIC_ROWS = 3, FULL_ROWS = 7, MAX_APS = 24 };
 
 static view_t *view;
 static lv_obj_t *library_page, *playing_page;
@@ -25,6 +28,12 @@ static lv_obj_t *seek, *elapsed_label, *total_label, *play_label, *mode_label, *
 static lv_image_dsc_t cover_dsc;
 static uint32_t shown_session = UINT32_MAX, shown_revision = UINT32_MAX;
 static int shown_track = -2, shown_line = -2, shown_state = -1, shown_mode = -1;
+static lv_obj_t *page_title, *tabs[SRC_COUNT], *rescan_button, *empty_rescan, *route_label, *mode_button;
+static lv_obj_t *sheet, *sheet_status, *sheet_list, *sheet_password, *sheet_note;
+static net_ap_t aps[MAX_APS];
+static int ap_count, ap_chosen;
+static bool scanning;
+static int shown_source = -1;
 static bool seeking, lyrics_open;
 
 static void set_flag(lv_obj_t *o, lv_obj_flag_t flag, bool on)
@@ -105,12 +114,18 @@ static void show_lyrics(bool open)
     shown_line = -2;
 }
 
+// The list holds tracks or radio stations, depending on the source.
+static int list_count(void)
+{
+    return view->source == SRC_LOCAL ? view->lib.count : view->source == SRC_RADIO ? view->station_count : 0;
+}
+
 static void on_table(lv_event_t *e)
 {
     uint32_t row, col;
     (void)e;
     lv_table_get_selected_cell(table, &row, &col);
-    if (row == LV_TABLE_CELL_NONE || (int)row >= view->lib.count) return;
+    if (row == LV_TABLE_CELL_NONE || (int)row >= list_count()) return;
     app_submit(CMD_PLAY, (int)row);
     show_page(true);
 }
@@ -120,7 +135,7 @@ static void on_table_draw(lv_event_t *e)
 {
     lv_draw_task_t *task = lv_event_get_draw_task(e);
     lv_draw_dsc_base_t *base = lv_draw_task_get_draw_dsc(task);
-    if (base->part != LV_PART_ITEMS || (int)base->id1 != view->track) return;
+    if (base->part != LV_PART_ITEMS || (int)base->id1 != view->track || !list_count()) return;
     lv_draw_label_dsc_t *label = lv_draw_task_get_label_dsc(task);
     if (label) label->color = ACCENT;
 }
@@ -133,6 +148,115 @@ static void on_next(lv_event_t *e) { (void)e; app_submit(CMD_NEXT, 0); }
 static void on_prev(lv_event_t *e) { (void)e; app_submit(CMD_PREV, 0); }
 static void on_mode(lv_event_t *e) { (void)e; app_submit(CMD_MODE, 0); }
 static void on_cover(lv_event_t *e) { (void)e; show_lyrics(!lyrics_open); }
+static void on_tab(lv_event_t *e) { app_submit(CMD_SOURCE, (int)(intptr_t)lv_event_get_user_data(e)); }
+
+// ---- settings sheet: Wi-Fi
+
+static void sheet_close(lv_event_t *e)
+{
+    (void)e;
+    if (sheet) lv_obj_delete_async(sheet);
+    sheet = sheet_list = sheet_password = sheet_status = sheet_note = NULL;
+    scanning = false;
+}
+
+static void sheet_join(lv_event_t *e)
+{
+    (void)e;
+    net_join(aps[ap_chosen].ssid, sheet_password ? lv_textarea_get_text(sheet_password) : "");
+    sheet_close(NULL);
+}
+
+static void sheet_pick(lv_event_t *e)
+{
+    ap_chosen = (int)(intptr_t)lv_event_get_user_data(e);
+    if (!aps[ap_chosen].secure) {
+        sheet_password = NULL;
+        sheet_join(NULL);
+        return;
+    }
+    lv_obj_add_flag(sheet_list, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(sheet_note, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text_fmt(sheet_status, "输入“%s”的密码", aps[ap_chosen].ssid);
+    sheet_password = lv_textarea_create(sheet);
+    lv_textarea_set_one_line(sheet_password, true);
+    lv_textarea_set_max_length(sheet_password, 63);
+    lv_obj_set_pos(sheet_password, 16, 130);
+    lv_obj_set_width(sheet_password, 448);
+    lv_obj_set_style_text_font(sheet_password, &lv_font_montserrat_20, 0);
+    lv_obj_t *join = button(sheet, "连接", &font_cn_20, 340, 196, 124, 52, sheet_join, NULL);
+    lv_obj_set_style_bg_color(join, ACCENT, 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(join, 0), BG, 0);
+    lv_obj_t *keyboard = lv_keyboard_create(sheet);
+    lv_obj_set_size(keyboard, SCREEN_WIDTH, 330);
+    lv_keyboard_set_textarea(keyboard, sheet_password);
+    lv_obj_add_event_cb(keyboard, sheet_join, LV_EVENT_READY, NULL);
+}
+
+// Called from the refresh timer while the sheet is open.
+static void sheet_refresh(void)
+{
+    if (!sheet || sheet_password) return;
+    if (!net_ready()) lv_label_set_text(sheet_status, "无线模块没有启动");
+    else if (net_connected()) lv_label_set_text_fmt(sheet_status, "已连接 %s\n地址 %s", net_ssid(), net_ip());
+    else if (net_ssid()[0]) lv_label_set_text_fmt(sheet_status, "正在连接 %s…", net_ssid());
+    else lv_label_set_text(sheet_status, "还没有选择 Wi-Fi");
+    if (net_connected()) lv_label_set_text_fmt(sheet_note, "登录 Spotify：用手机或电脑的浏览器打开\nhttp://%s/", net_ip());
+    else lv_label_set_text(sheet_note, "");
+    if (!scanning) return;
+    int count = net_scan_result(aps, MAX_APS);
+    if (count < 0) return;                      // still searching
+    scanning = false;
+    ap_count = count;
+    lv_obj_clean(sheet_list);
+    for (int i = 0; i < count; i++) {
+        char row[64];
+        snprintf(row, sizeof(row), "%.32s   %s", aps[i].ssid, aps[i].channel > 14 ? "5G" : "2.4G");
+        lv_obj_t *b = lv_list_add_button(sheet_list, aps[i].secure ? LV_SYMBOL_WIFI : LV_SYMBOL_EYE_OPEN, row);
+        lv_obj_set_style_bg_color(b, BG, 0);
+        lv_obj_set_style_text_color(b, TEXT, 0);
+        lv_obj_set_style_border_color(b, LINE, 0);
+        lv_obj_set_style_pad_ver(b, 16, 0);
+        lv_obj_add_event_cb(b, sheet_pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    }
+    if (!count) lv_list_add_text(sheet_list, "没有找到网络");
+}
+
+static void on_forget(lv_event_t *e)
+{
+    (void)e;
+    ams_forget();
+    sheet_close(NULL);
+}
+
+static void on_settings(lv_event_t *e)
+{
+    (void)e;
+    if (sheet) return;
+    sheet = box(lv_layer_top(), 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(sheet, BG, 0);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);      // do not let taps fall through
+    lv_obj_t *title = text(sheet, &font_cn_28, TEXT, 24, 22, 200, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(title, "设置");
+    button(sheet, LV_SYMBOL_CLOSE, &lv_font_montserrat_20, 408, 16, 48, 48, sheet_close, NULL);
+    sheet_status = text(sheet, &font_cn_20, TEXT, 24, 76, 432, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(sheet_status, 6, 0);
+    sheet_list = lv_list_create(sheet);
+    lv_obj_set_pos(sheet_list, 0, 140);
+    lv_obj_set_size(sheet_list, SCREEN_WIDTH, 520);
+    lv_obj_set_style_bg_color(sheet_list, BG, 0);
+    lv_obj_set_style_border_width(sheet_list, 0, 0);
+    lv_obj_set_style_radius(sheet_list, 0, 0);
+    lv_obj_set_style_text_font(sheet_list, &font_cn_20, 0);
+    lv_obj_set_style_text_color(sheet_list, DIM, 0);
+    lv_list_add_text(sheet_list, net_ready() ? "正在搜索 2.4G 和 5G 网络…" : "");
+    sheet_note = text(sheet, &font_cn_20, DIM, 24, 676, 432, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(sheet_note, 6, 0);
+    button(sheet, "忘记已配对的 iPhone", &font_cn_20, 24, 778, 260, 52, on_forget, NULL);
+    scanning = net_ready() && net_scan_begin();
+    sheet_refresh();
+}
 
 static void on_seek(lv_event_t *e)
 {
@@ -170,14 +294,26 @@ static void style_slider(lv_obj_t *s)
 static void build_library(lv_obj_t *screen)
 {
     library_page = box(screen, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    text(library_page, &font_cn_28, TEXT, 24, 22, 200, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
-    lv_label_set_text(lv_obj_get_child(library_page, 0), "音乐库");
-    count_label = text(library_page, &font_cn_20, DIM, 130, 30, 220, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
-    button(library_page, LV_SYMBOL_REFRESH, &lv_font_montserrat_20, 408, 16, 48, 48, on_rescan, NULL);
+    page_title = text(library_page, &font_cn_28, TEXT, 24, 22, 140, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
+    count_label = text(library_page, &font_cn_20, DIM, 166, 30, 170, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
+    rescan_button = button(library_page, LV_SYMBOL_REFRESH, &lv_font_montserrat_20, 348, 16, 48, 48, on_rescan, NULL);
+    button(library_page, LV_SYMBOL_SETTINGS, &lv_font_montserrat_20, 408, 16, 48, 48, on_settings, NULL);
+
+    // One tab per source. The last two only show and control music that
+    // plays on another device.
+    static const char *const names[SRC_COUNT] = {"本地", "电台", "隔空", "Spotify", "iPhone"};
+    for (int i = 0; i < SRC_COUNT; i++) {
+        tabs[i] = button(library_page, names[i], &font_cn_20, 10 + i * 93, 80, 88, 44, on_tab, NULL);
+        lv_obj_remove_event_cb(tabs[i], on_tab);
+        lv_obj_add_event_cb(tabs[i], on_tab, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_set_style_bg_color(tabs[i], ACCENT, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(lv_obj_get_child(tabs[i], 0), BG, LV_STATE_CHECKED);
+        lv_obj_set_ext_click_area(tabs[i], 2);
+    }
 
     table = lv_table_create(library_page);
-    lv_obj_set_pos(table, 0, 80);
-    lv_obj_set_size(table, SCREEN_WIDTH, SCREEN_HEIGHT - 80 - 84);
+    lv_obj_set_pos(table, 0, 138);
+    lv_obj_set_size(table, SCREEN_WIDTH, SCREEN_HEIGHT - 138 - 84);
     lv_table_set_column_count(table, 1);
     lv_table_set_column_width(table, 0, SCREEN_WIDTH);
     lv_obj_set_style_bg_color(table, BG, 0);
@@ -198,10 +334,10 @@ static void build_library(lv_obj_t *screen)
     lv_obj_add_event_cb(table, on_table, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(table, on_table_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
 
-    empty_box = box(library_page, 40, 250, 400, 260);
+    empty_box = box(library_page, 40, 280, 400, 260);
     empty_label = text(empty_box, &font_cn_20, DIM, 0, 0, 400, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(empty_label, 10, 0);
-    button(empty_box, "重新扫描", &font_cn_20, 120, 190, 160, 52, on_rescan, NULL);
+    empty_rescan = button(empty_box, "重新扫描", &font_cn_20, 120, 190, 160, 52, on_rescan, NULL);
 
     mini_bar = box(library_page, 0, SCREEN_HEIGHT - 84, SCREEN_WIDTH, 84);
     lv_obj_set_style_bg_color(mini_bar, PANEL, 0);
@@ -221,9 +357,9 @@ static void build_playing(lv_obj_t *screen)
     playing_page = box(screen, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     button(playing_page, LV_SYMBOL_LIST, &lv_font_montserrat_20, 20, 16, 48, 48, on_open_library, NULL);
     // Always say where the sound comes from and where it goes.
-    lv_obj_t *route = text(playing_page, &font_cn_20, DIM, 80, 28, 320, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
-    lv_label_set_text(route, "TF 卡  →  板载喇叭");
-    button(playing_page, "", &font_cn_20, 392, 16, 68, 48, on_mode, &mode_label);
+    route_label = text(playing_page, &font_cn_20, DIM, 76, 28, 310, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(route_label, 26);
+    mode_button = button(playing_page, "", &font_cn_20, 392, 16, 68, 48, on_mode, &mode_label);
 
     cover_box = box(playing_page, 100, 92, COVER_SIZE, COVER_SIZE);
     lv_obj_set_style_radius(cover_box, 20, 0);
@@ -274,7 +410,8 @@ static void build_playing(lv_obj_t *screen)
     lv_obj_add_event_cb(seek, on_seek, LV_EVENT_ALL, NULL);
     elapsed_label = text(playing_page, &lv_font_montserrat_16, DIM, 32, 640, 80, LV_TEXT_ALIGN_LEFT, LV_LABEL_LONG_CLIP);
     total_label = text(playing_page, &lv_font_montserrat_16, DIM, 368, 640, 80, LV_TEXT_ALIGN_RIGHT, LV_LABEL_LONG_CLIP);
-    detail_label = text(playing_page, &lv_font_montserrat_14, DIM, 112, 642, 256, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_CLIP);
+    detail_label = text(playing_page, &font_cn_20, DIM, 96, 636, 288, LV_TEXT_ALIGN_CENTER, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(detail_label, 26);
 
     button(playing_page, LV_SYMBOL_PREV, &lv_font_montserrat_28, 72, 692, 72, 72, on_prev, NULL);
     lv_obj_t *play = button(playing_page, LV_SYMBOL_PLAY, &lv_font_montserrat_36, 192, 680, 96, 96, on_toggle, &play_label);
@@ -296,22 +433,42 @@ static void build_playing(lv_obj_t *screen)
 
 static void refresh_library(void)
 {
+    static const char *const titles[SRC_COUNT] = {"音乐库", "网络电台", "隔空播放", "Spotify", "iPhone"};
+    static const char *const idle[SRC_COUNT] = {
+        "没有找到音乐\n把 MP3 或 WAV 文件放进 TF 卡的 Music 文件夹",
+        "没有电台",
+        "等待隔空播放",
+        "正在读取 Spotify…",
+        "正在等待 iPhone…",
+    };
     const library_t *lib = &view->lib;
+    source_t source = view->source;
     shown_revision = view->revision;
-    bool list = view->card && lib->count > 0 && !view->busy;
+    shown_source = source;
+    lv_label_set_text(page_title, titles[source]);
+    for (int i = 0; i < SRC_COUNT; i++) set_state(tabs[i], LV_STATE_CHECKED, i == (int)source);
+    set_flag(rescan_button, LV_OBJ_FLAG_HIDDEN, source != SRC_LOCAL);
+    set_flag(empty_rescan, LV_OBJ_FLAG_HIDDEN, source != SRC_LOCAL);
+    set_flag(mode_button, LV_OBJ_FLAG_HIDDEN, source != SRC_LOCAL);
+
+    int count = list_count();
+    bool list = count > 0 && !view->hint[0] && (source == SRC_RADIO || (view->card && !view->busy));
     set_flag(table, LV_OBJ_FLAG_HIDDEN, !list);
     set_flag(empty_box, LV_OBJ_FLAG_HIDDEN, list);
-    lv_table_set_row_count(table, list ? (uint32_t)lib->count : 0);
-    for (int i = 0; list && i < lib->count; i++) lv_table_set_cell_value(table, (uint32_t)i, 0, lib->tracks[i].name);
-    if (list) {
-        lv_label_set_text_fmt(count_label, lib->truncated ? "前 %d 首" : "%d 首", lib->count);
-        lv_obj_scroll_to_y(table, 0, LV_ANIM_OFF);
-    } else {
-        lv_label_set_text(count_label, "");
-        lv_label_set_text(empty_label, view->busy ? "正在扫描 TF 卡…"
-                          : view->message[0] ? view->message
-                          : "没有找到音乐\n把 MP3 或 WAV 文件放进 TF 卡的 Music 文件夹");
+    lv_table_set_row_count(table, list ? (uint32_t)count : 0);
+    for (int i = 0; list && i < count; i++) {
+        lv_table_set_cell_value(table, (uint32_t)i, 0, source == SRC_RADIO ? view->stations[i].name : lib->tracks[i].name);
     }
+    if (list) {
+        if (source == SRC_RADIO) lv_label_set_text_fmt(count_label, "%d 个", count);
+        else lv_label_set_text_fmt(count_label, lib->truncated ? "前 %d 首" : "%d 首", count);
+        lv_obj_scroll_to_y(table, 0, LV_ANIM_OFF);
+        return;
+    }
+    lv_label_set_text(count_label, "");
+    if (view->hint[0]) lv_label_set_text(empty_label, view->hint);
+    else if (source != SRC_LOCAL) lv_label_set_text(empty_label, view->track >= 0 ? "正在播放\n点下方回到播放页" : idle[source]);
+    else lv_label_set_text(empty_label, view->busy ? "正在扫描 TF 卡…" : view->message[0] ? view->message : idle[SRC_LOCAL]);
 }
 
 static const char *lyric_at(int line)
@@ -337,7 +494,9 @@ static void refresh(lv_timer_t *timer)
 {
     char buf[16];
     (void)timer;
-    if (view->revision != shown_revision) refresh_library();
+    sheet_refresh();
+    if (view->revision != shown_revision || (int)view->source != shown_source) refresh_library();
+    if (strcmp(lv_label_get_text(route_label), view->route)) lv_label_set_text(route_label, view->route);
 
     if (view->session != shown_session || view->track != shown_track) {
         shown_session = view->session;
@@ -348,9 +507,12 @@ static void refresh(lv_timer_t *timer)
         lv_label_set_text(artist_label, loaded ? view->artist : "");
         // A track that could not be played is reported where the title would be.
         lv_label_set_text(mini_title, loaded ? view->title : view->card && view->message[0] ? view->message : "未在播放");
-        lv_label_set_text(detail_label, loaded ? view->detail : "");
+        // A remote source may have something to say while a track is shown.
+        lv_label_set_text(detail_label, !loaded ? "" : view->hint[0] ? view->hint : view->detail);
         lv_slider_set_range(seek, 0, view->duration_ms ? (int32_t)view->duration_ms : 1);
-        set_state(seek, LV_STATE_DISABLED, !view->duration_ms);
+        set_state(seek, LV_STATE_DISABLED, !view->seekable);
+        // Sources without a list say what they are waiting for on the first page.
+        if (view->source != SRC_LOCAL && view->source != SRC_RADIO) refresh_library();
         format_time(buf, sizeof(buf), view->duration_ms);
         lv_label_set_text(total_label, view->duration_ms ? buf : "--:--");
         set_flag(cover_image, LV_OBJ_FLAG_HIDDEN, !view->has_cover);

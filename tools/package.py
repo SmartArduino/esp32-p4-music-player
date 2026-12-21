@@ -17,7 +17,7 @@ def package():
     args = json.loads((BUILD / "flasher_args.json").read_bytes())
     desc = json.loads((BUILD / "project_description.json").read_bytes())
     if (desc["target"], desc["project_name"], desc["project_version"], desc["min_rev"],
-        desc["max_rev"]) != ("esp32p4", "music", "0.1.0", "301", "399") or args["flash_files"] != FILES:
+        desc["max_rev"]) != ("esp32p4", "music", "0.2.0", "301", "399") or args["flash_files"] != FILES:
         raise ValueError("Unexpected project, revision, version or partition layout")
     files = {name: (BUILD / name).read_bytes() for name in FILES.values()}
     for name in ("music.bin", "bootloader/bootloader.bin"):
@@ -38,7 +38,7 @@ def package():
         files["licenses/" + path] = (ROOT / path).read_bytes()
     files["SHA256SUMS"] = "".join(f"{sha256(buf).hexdigest()}  {f}\n" for f, buf in files.items()).encode()
     DIST.mkdir(exist_ok=True)
-    out = DIST / "music-espp4a-0.1.0.zip"
+    out = DIST / "music-espp4a-0.2.0.zip"
     with ZipFile(out, "w", ZIP_DEFLATED) as archive:
         for name, buf in files.items():
             archive.writestr(name, buf)

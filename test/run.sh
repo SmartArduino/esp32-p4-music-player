@@ -6,8 +6,10 @@ exe=$(mktemp "${TMPDIR:-/tmp}/music-core.XXXXXXXX")
 trap 'rm -f -- "$exe"' EXIT
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined \
     -Imain -isystem third_party/minimp3 test/test_core.c \
-    main/{text,gbk_table,tags,lrc,decoder,library}.c -lm -o "$exe"
+    main/{text,gbk_table,tags,lrc,decoder,library,stream}.c -lm -o "$exe"
 "$exe"
+bash test/run_ams.sh
+bash test/run_spotify.sh
 if [[ ${1:-} != core ]]; then
     python3 tools/generate_font.py --check
     bash test/preview.sh

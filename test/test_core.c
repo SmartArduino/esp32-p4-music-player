@@ -2,6 +2,7 @@
 #include "decoder.h"
 #include "library.h"
 #include "lrc.h"
+#include "stream.h"
 #include "tags.h"
 #include "text.h"
 
@@ -337,6 +338,145 @@ static void test_library(void)
     library_free(&lib);
 }
 
+static void test_stations(void)
+{
+    static const char file[] =
+        "\xEF\xBB\xBF# my stations\r\n"
+        "Groove Salad,https://ice1.somafm.com/groovesalad-128-mp3\r\n"
+        "\xE5\x8F\xA4\xE5\x85\xB8\xE9\x9F\xB3\xE4\xB9\x90 | http://example.com:8000/classic.mp3  \n"
+        "\n"
+        "not a station\n"
+        "http://radio.example.org/live\n"
+        "#Hidden,http://example.com/x.mp3\n";
+    station_t list[8];
+    CHECK(stations_parse((const uint8_t *)file, sizeof(file) - 1, list, 8) == 3);
+    CHECK(!strcmp(list[0].name, "Groove Salad") && !strcmp(list[0].url, "https://ice1.somafm.com/groovesalad-128-mp3"));
+    CHECK(!strcmp(list[1].name, "\xE5\x8F\xA4\xE5\x85\xB8\xE9\x9F\xB3\xE4\xB9\x90"));
+    CHECK(!strcmp(list[1].url, "http://example.com:8000/classic.mp3"));
+    CHECK(!strcmp(list[2].name, "radio.example.org") && !strcmp(list[2].url, "http://radio.example.org/live"));
+    CHECK(stations_parse((const uint8_t *)file, sizeof(file) - 1, list, 2) == 2);
+    // A GBK file: "电台" in GBK is B5 E7 CC A8.
+    static const char gbk[] = "\xB5\xE7\xCC\xA8,http://example.com/a.mp3";
+    CHECK(stations_parse((const uint8_t *)gbk, sizeof(gbk) - 1, list, 8) == 1);
+    CHECK(!strcmp(list[0].name, "\xE7\x94\xB5\xE5\x8F\xB0"));
+
+    char url[64];
+    static const char m3u[] = "#EXTM3U\r\n#EXTINF:-1,Some station\r\n  http://a.example/stream\r\nhttp://b.example/x\r\n";
+    CHECK(playlist_first_url(m3u, sizeof(m3u) - 1, url, sizeof(url)) && !strcmp(url, "http://a.example/stream"));
+    static const char pls[] = "[playlist]\nNumberOfEntries=1\nFile1=https://c.example/live.mp3\nTitle1=C\n";
+    CHECK(playlist_first_url(pls, sizeof(pls) - 1, url, sizeof(url)) && !strcmp(url, "https://c.example/live.mp3"));
+    CHECK(!playlist_first_url("<html>no</html>", 15, url, sizeof(url)));
+    CHECK(!playlist_first_url(m3u, sizeof(m3u) - 1, url, 8));      // does not fit
+}
+
+// Wraps audio the way a station does: a text block after every interval bytes.
+static size_t icy_wrap(const uint8_t *audio, size_t size, int interval, const char *const *titles, int count, uint8_t *out)
+{
+    size_t n = 0;
+    int block = 0;
+    for (size_t at = 0; at < size; at += (size_t)interval) {
+        size_t part = size - at < (size_t)interval ? size - at : (size_t)interval;
+        memcpy(out + n, audio + at, part);
+        n += part;
+        if (part < (size_t)interval) break;
+        const char *title = block < count ? titles[block] : NULL;
+        block++;
+        if (!title) {
+            out[n++] = 0;
+            continue;
+        }
+        char meta[256] = {0};
+        int len = snprintf(meta, sizeof(meta), "StreamTitle='%s';StreamUrl='';", title);
+        int units = (len + 15) / 16;
+        out[n++] = (uint8_t)units;
+        memcpy(out + n, meta, (size_t)units * 16);
+        n += (size_t)units * 16;
+    }
+    return n;
+}
+
+static void test_stream(void)
+{
+    size_t size;
+    uint8_t *audio = read_file("test/fixtures/stereo_cbr.mp3", &size);
+    uint8_t *wire = malloc(size * 2), *clean = malloc(size * 2);
+    CHECK(wire && clean);
+    static const char *const titles[] = {"Daft Punk - Around the World", NULL, "It's a 'quoted' song",
+                                         "\xE5\x91\xA8\xE6\x9D\xB0\xE4\xBC\xA6 - \xE6\x99\xB4\xE5\xA4\xA9"};
+    size_t wire_size = icy_wrap(audio, size, 1000, titles, 4, wire);
+    CHECK(wire_size > size);
+
+    // Feed it in awkward pieces: the audio must come out untouched.
+    for (size_t piece = 1; piece <= 600; piece = piece * 7 + 3) {    // at most one title per call
+        icy_t icy;
+        icy_init(&icy, 1000);
+        size_t got = 0;
+        int changes = 0;
+        char seen[4][sizeof(((icy_t *)0)->title)] = {{0}};
+        for (size_t at = 0; at < wire_size; at += piece) {
+            bool fresh;
+            got += icy_feed(&icy, wire + at, wire_size - at < piece ? wire_size - at : piece, clean + got, &fresh);
+            if (fresh && changes < 4) strcpy(seen[changes++], icy.title);
+        }
+        CHECK(got == size && !memcmp(clean, audio, size));
+        CHECK(changes == 3);
+        CHECK(!strcmp(seen[0], "Daft Punk - Around the World") && !strcmp(seen[1], "It's a 'quoted' song"));
+    }
+    icy_t plain;
+    bool fresh;
+    icy_init(&plain, 0);
+    CHECK(icy_feed(&plain, audio, 100, clean, &fresh) == 100 && !fresh && !memcmp(clean, audio, 100));
+
+    char artist[32], title[32];
+    icy_split("\xE5\x91\xA8\xE6\x9D\xB0\xE4\xBC\xA6 - \xE6\x99\xB4\xE5\xA4\xA9", artist, sizeof(artist), title, sizeof(title));
+    CHECK(!strcmp(artist, "\xE5\x91\xA8\xE6\x9D\xB0\xE4\xBC\xA6") && !strcmp(title, "\xE6\x99\xB4\xE5\xA4\xA9"));
+    icy_split("Morning news", artist, sizeof(artist), title, sizeof(title));
+    CHECK(!artist[0] && !strcmp(title, "Morning news"));
+    icy_split("A - B - C", artist, sizeof(artist), title, sizeof(title));
+    CHECK(!strcmp(artist, "A") && !strcmp(title, "B - C"));
+
+    // The stream decoder must find the same audio as the file decoder,
+    // also when the stream starts in the middle of a frame after some junk.
+    audio_info_t info;
+    char err[64];
+    static int16_t pcm[1152 * 2], ref[1152 * 2];
+    decoder_t *d = decoder_open("test/fixtures/stereo_cbr.mp3", 0, &info, err, sizeof(err));
+    CHECK(d);
+    long expect = 0;
+    for (int n; (n = decoder_read(d, ref, 1152)) > 0; ) expect += n;
+    decoder_close(d);
+
+    for (int skip = 0; skip <= 777; skip += 777) {
+        mp3stream_t *s = mp3stream_new();
+        CHECK(s);
+        long frames = 0;
+        int rate = 0, kbps = 0;
+        size_t at = (size_t)skip;
+        for (;;) {
+            size_t room = mp3stream_space(s), n = size - at < room ? size - at : room;
+            if (n > 1500) n = 1500;                 // network sized pieces
+            mp3stream_push(s, audio + at, n);
+            at += n;
+            int got = mp3stream_decode(s, pcm, &rate, &kbps);
+            if (got) frames += got;
+            else if (at == size) break;
+        }
+        CHECK(rate == info.rate && kbps > 0);
+        // The end of a stream is never played: the decoder waits for more.
+        // (4 KB is about ten frames here, and a cut-in loses the frames it lands in.)
+        CHECK(frames > expect - 1152 * (skip ? 14 : 11) && frames <= expect);
+        // Bytes that are not MP3 are skipped without getting stuck.
+        mp3stream_reset(s);
+        memset(clean, 0x55, 12000);
+        mp3stream_push(s, clean, 12000);
+        CHECK(mp3stream_decode(s, pcm, &rate, &kbps) == 0 && mp3stream_space(s) > 8000);
+        mp3stream_free(s);
+    }
+    free(audio);
+    free(wire);
+    free(clean);
+}
+
 int main(void)
 {
     snprintf(tmp, sizeof(tmp), "%s/music-test.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
@@ -346,6 +486,8 @@ int main(void)
     test_tags();
     test_decoder();
     test_library();
+    test_stations();
+    test_stream();
     char cmd[300];
     snprintf(cmd, sizeof(cmd), "rm -rf -- '%s'", tmp);
     CHECK(!system(cmd));

@@ -2,6 +2,7 @@
 // pointer callback comes from main/ui.c. Writes the screenshots under docs/.
 #include "app.h"
 #include "cover.h"
+#include "net.h"
 #include "lvgl.h"
 
 #include <math.h>
@@ -61,6 +62,7 @@ static void demo_cover(void)
 
 static void load(int index)
 {
+    view.seekable = true;
     lrc_free(&view.lrc);
     view.track = index;
     view.state = PLAYING;
@@ -77,8 +79,52 @@ static void load(int index)
     view.session++;
 }
 
+static const station_t demo_stations[] = {
+    {"Radio Paradise", "http://example.com/1"}, {"Radio Swiss Jazz", "http://example.com/2"},
+    {"\xE5\x8F\xA4\xE5\x85\xB8\xE9\x9F\xB3\xE4\xB9\x90", "http://example.com/3"},
+};
+
+static void select_source(source_t source)
+{
+    static const char *const routes[SRC_COUNT] = {
+        "TF 卡  →  板载喇叭", "网络电台  →  板载喇叭", "隔空播放  →  板载喇叭", "Spotify  →  其他设备", "iPhone  →  手机或耳机",
+    };
+    static const char *const hints[SRC_COUNT] = {
+        "", "", "在 iPhone、iPad 或 Mac 的隔空播放列表里\n选择“P4 Music”",
+        "未登录 Spotify\n在浏览器打开 http://192.168.1.57/ 完成登录", "在 iPhone 的 设置 → 蓝牙 里连接“P4 Music”",
+    };
+    lrc_free(&view.lrc);
+    view.source = source;
+    view.track = -1;
+    view.state = STOPPED;
+    view.has_cover = false;
+    view.seekable = false;
+    view.position_ms = view.duration_ms = 0;
+    snprintf(view.route, sizeof(view.route), "%s", routes[source]);
+    snprintf(view.hint, sizeof(view.hint), "%s", hints[source]);
+    view.stations = demo_stations;
+    view.station_count = 3;
+    view.session++;
+    view.revision++;
+}
+
+static void load(int index);
+
 void app_submit(command_t cmd, int value)
 {
+    if (cmd == CMD_PLAY && view.source == SRC_RADIO) {
+        log_[logged].cmd = cmd;
+        log_[logged++].value = value;
+        view.track = value;
+        view.state = PLAYING;
+        view.duration_ms = 0;
+        view.position_ms = 83000;
+        snprintf(view.title, sizeof(view.title), "Ascent");
+        snprintf(view.artist, sizeof(view.artist), "GoGo Penguin");
+        snprintf(view.detail, sizeof(view.detail), "MP3  44.1 kHz  128 kbps");
+        view.session++;
+        return;
+    }
     check(logged < 64, "too many commands");
     log_[logged].cmd = cmd;
     log_[logged++].value = value;
@@ -92,8 +138,27 @@ void app_submit(command_t cmd, int value)
     case CMD_VOLUME: view.volume = value; break;
     case CMD_MODE: view.mode = (view.mode + 1) % MODE_COUNT; break;
     case CMD_RESCAN: view.revision++; break;
+    case CMD_SOURCE: select_source((source_t)value); break;
     }
 }
+
+// The radio module is not part of this build: the settings sheet sees a
+// board that is online and finds two networks.
+static bool joined;
+bool net_ready(void) { return true; }
+bool net_connected(void) { return true; }
+const char *net_ip(void) { return "192.168.1.57"; }
+const char *net_ssid(void) { return "Home-5G"; }
+bool net_scan_begin(void) { return true; }
+int net_scan_result(net_ap_t *out, int max)
+{
+    static const net_ap_t found[] = {{"Home-5G", -48, 149, true}, {"Home", -55, 6, true}, {"\xE5\xAE\xA2\xE5\x8E\x85", -70, 11, false}};
+    check(max >= 3, "room for networks");
+    memcpy(out, found, sizeof(found));
+    return 3;
+}
+void net_join(const char *ssid, const char *password) { joined = !strcmp(ssid, "Home") && !password[0]; }
+void ams_forget(void) {}
 
 static bool sent(command_t cmd)
 {
@@ -134,9 +199,16 @@ static lv_obj_t *find_label(lv_obj_t *obj, const char *text)
     return NULL;
 }
 
+// The settings sheet lies on the top layer, above the screen.
+static lv_obj_t *find(const char *text)
+{
+    lv_obj_t *label = find_label(lv_layer_top(), text);
+    return label ? label : find_label(lv_screen_active(), text);
+}
+
 static bool visible(const char *text)
 {
-    return find_label(lv_screen_active(), text) != NULL;
+    return find(text) != NULL;
 }
 
 static void tap_at(int x, int y)
@@ -151,7 +223,7 @@ static void tap_at(int x, int y)
 
 static void tap(const char *text)
 {
-    lv_obj_t *label = find_label(lv_screen_active(), text);
+    lv_obj_t *label = find(text);
     check(label != NULL, text);
     lv_area_t area;
     lv_obj_get_coords(label, &area);
@@ -204,6 +276,7 @@ int main(void)
     lv_indev_t *dev = lv_indev_create();
     lv_indev_set_type(dev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(dev, input);
+    snprintf(view.route, sizeof(view.route), "TF 卡  →  板载喇叭");
     ui_start(&view);
     advance(240);
     check(visible("正在扫描 TF 卡…"), "scanning notice");
@@ -225,7 +298,7 @@ int main(void)
     fill_library();
     advance(240);
     check(visible("13 首") && !visible("重新扫描"), "library list");
-    tap_at(240, 80 + 2 * 59 + 30);             // third row
+    tap_at(240, 138 + 2 * 59 + 30);             // third row
     check(sent(CMD_PLAY) && log_[logged - 1].value == 2, "row tap plays that track");
     check(visible("Paper Planes (Demo)") && visible("TF 卡  →  板载喇叭") && visible(LV_SYMBOL_PAUSE), "playing page");
     check(visible("--:--") == false && visible("3:35"), "duration");
@@ -274,6 +347,69 @@ int main(void)
     save("docs/library.png");
     tap("夏夜的风");                            // the mini player returns to the playing page
     check(visible("TF 卡  →  板载喇叭"), "mini player opens the playing page");
+
+    // Internet radio: a list of stations, no seeking in a live stream.
+    tap(LV_SYMBOL_LIST);
+    tap("电台");
+    check(sent(CMD_SOURCE) && view.source == SRC_RADIO && visible("网络电台") && visible("3 个"), "radio tab");
+    check(!visible(LV_SYMBOL_REFRESH), "no rescan button for stations");
+    save("docs/stations.png");
+    tap_at(240, 138 + 30);
+    check(sent(CMD_PLAY) && visible("GoGo Penguin") && visible("网络电台  →  板载喇叭"), "station plays");
+    check(visible("--:--") && visible("1:23") && !visible("顺序"), "live stream has no length and no play mode");
+    logged = 0;
+    tap_at(240, 622);
+    check(!sent(CMD_SEEK), "no seeking in a live stream");
+    save("docs/radio.png");
+
+    // AirPlay waits for a sender and says how to find the speaker.
+    tap(LV_SYMBOL_LIST);
+    tap("隔空");
+    check(view.source == SRC_AIRPLAY && visible("隔空播放") && visible(view.hint), "airplay hint");
+
+    // Spotify: signed out first, then a track playing on another device.
+    tap("Spotify");
+    check(view.source == SRC_SPOTIFY && visible(view.hint), "spotify sign-in hint");
+    view.hint[0] = 0;
+    view.track = 0;
+    view.state = PLAYING;
+    view.seekable = true;
+    view.duration_ms = 252000;
+    view.position_ms = 20000;
+    snprintf(view.title, sizeof(view.title), "夏夜的风");
+    snprintf(view.artist, sizeof(view.artist), "示例乐队");
+    snprintf(view.route, sizeof(view.route), "Spotify  →  客厅音箱");
+    view.detail[0] = 0;
+    check(lrc_parse((const uint8_t *)lyrics, sizeof(lyrics) - 1, &view.lrc), "lyrics");
+    demo_cover();
+    view.session++;
+    advance(240);
+    check(visible("正在播放\n点下方回到播放页"), "remote track on the first page");
+    tap("夏夜的风");
+    check(visible("Spotify  →  客厅音箱") && visible("4:12") && visible("你说夏天很漫长"), "spotify playing page");
+    save("docs/spotify.png");
+    tap(LV_SYMBOL_NEXT);
+    check(sent(CMD_NEXT), "remote next");
+    tap(LV_SYMBOL_LIST);
+    tap("iPhone");
+    check(view.source == SRC_IPHONE && visible(view.hint), "iphone hint");
+
+    // Settings: pick a network, type its password.
+    tap(LV_SYMBOL_SETTINGS);
+    advance(240);
+    check(visible("设置") && visible("已连接 Home-5G\n地址 192.168.1.57"), "settings sheet");
+    save("docs/settings.png");
+    tap_at(240, 140 + 61 + 30);                // second network
+    advance(240);
+    check(visible("输入“Home”的密码"), "password prompt");
+    tap("连接");
+    advance(240);
+    check(joined && !visible("设置"), "joins the chosen network");
+
+    tap("本地");
+    check(view.source == SRC_LOCAL && visible("13 首"), "back to the card");
+    load(0);
+    advance(240);
 
     // A file that cannot be played: back to the list, with the reason.
     view.track = -1;

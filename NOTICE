@@ -5,13 +5,29 @@ Licensed under the Apache License, Version 2.0 (see LICENSE), except:
 
 - third_party/ESPP4-A (git submodule)
   Board files for the ESPP4-A dev board. Apache-2.0, with exceptions listed
-  in third_party/ESPP4-A/NOTICE. This project builds only the board
-  definition, the generated board code and components/gc4023 from it.
+  in third_party/ESPP4-A/NOTICE. This project builds the board definition,
+  the generated board code, components/gc4023 and components/p4_wireless
+  (a prebuilt Wi-Fi and Bluetooth driver library) from it.
 
 - third_party/minimp3/minimp3.h
   MP3 decoder by lieff, https://github.com/lieff/minimp3 at commit
   8e80fbdd10970cdb93afc9d0f7ce6631537ee787, unmodified. CC0-1.0
   (third_party/minimp3/LICENSE).
+
+- components/raop
+  AirPlay 1 (RAOP) receiver by Philippe G. (philippe44), written for
+  squeezelite-esp32. MIT. Taken from
+  https://github.com/aviralverma-8877/p4-speaker at commit
+  5141bdf3e215fc91341f706bc73a38d50c0e25c6 (MIT), which adapted it to
+  ESP-IDF 5 and the ESP32-P4. The only change here is the name of the mDNS
+  component in its CMakeLists.txt. raop.c contains the RSA key that open
+  AirPlay 1 receivers have shared since 2011. It is not issued by Apple to
+  this project, and this receiver is not certified by Apple.
+
+- components/alac
+  Apple Lossless decoder, https://github.com/macosforge/alac. Apache-2.0
+  (components/alac/APPLE_LICENSE.txt). The C wrapper follows philippe44's
+  (MIT). Taken from the same p4-speaker commit, unmodified.
 
 - main/font_cn_20.c, main/font_cn_28.c
   Glyph subsets of Source Han Sans SC. SIL Open Font License 1.1
@@ -25,6 +41,6 @@ Licensed under the Apache License, Version 2.0 (see LICENSE), except:
   Sine tones generated for the tests with FFmpeg. No recorded music.
 
 Components fetched by the ESP-IDF component manager at build time (LVGL,
-esp_lvgl_port, esp_board_manager, esp_codec_dev, esp_jpeg and their
+esp_lvgl_port, esp_board_manager, esp_codec_dev, esp_jpeg, mdns and their
 dependencies) keep their own licenses. Versions are pinned in
 main/idf_component.yml.
