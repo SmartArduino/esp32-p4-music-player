@@ -175,6 +175,7 @@ bash test/run.sh        # 在 Linux 或 WSL 里运行，需要 GCC、CMake、Nin
 - [xiaozhi-esp32-p4-a](https://github.com/SmartArduino/xiaozhi-esp32-p4-a)：小智 AI 语音助手
 - [esp32-p4-live-voice](https://github.com/SmartArduino/esp32-p4-live-voice)：用 OpenAI Live API 实时语音和画面对话，Wi-Fi 和 API Key 在网页上用蓝牙配置（非官方，还没有上板测试）
 - [esp32-p4-cast](https://github.com/SmartArduino/esp32-p4-cast)：无线投屏接收器，支持安卓手机镜像、浏览器共享电脑屏幕、照片，以及隔空播放和 DLNA 音乐（已编译通过，还没有上板测试）
+- [esp32-p4-matter-panel](https://github.com/SmartArduino/esp32-p4-matter-panel)：Matter 中控屏，用板上的摄像头扫码添加设备，在局域网内控制灯、窗帘、空调、门锁和传感器（已编译通过，还没有上板测试）
 - [tessera-deck](https://github.com/SmartArduino/tessera-deck/tree/espp4-a)：电脑的触摸快捷键面板，用 USB 连接（移植自 MIT 开源项目，已编译通过，还没有上板测试）
 - [awesome-esp32-p4](https://github.com/SmartArduino/awesome-esp32-p4)：ESP32-P4 项目列表
 
