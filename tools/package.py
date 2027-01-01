@@ -46,7 +46,7 @@ def package():
         if archive.testzip() or any(archive.read(name) != buf for name, buf in files.items()):
             raise ValueError("Archive verification failed")
     digest = sha256(out.read_bytes()).hexdigest()
-    out.with_suffix(".zip.sha256").write_text(f"{digest}  {out.name}\n", encoding="ascii")
+    out.with_suffix(".zip.sha256").write_text(f"{digest}  {out.name}\n", encoding="ascii", newline="\n")
     print(out.name, out.stat().st_size, digest)
     for addr, name in FILES.items():
         print(addr, name, len(files[name]), sha256(files[name]).hexdigest())
