@@ -11,5 +11,5 @@ set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;${BMGR}/board_manager.defaults")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
-set(PROJECT_VER "0.2.0")
+set(PROJECT_VER "0.2.1")
 project(music)

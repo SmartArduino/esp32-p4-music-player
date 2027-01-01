@@ -19,14 +19,15 @@ Licensed under the Apache License, Version 2.0 (see LICENSE), except:
   squeezelite-esp32. MIT. Taken from
   https://github.com/aviralverma-8877/p4-speaker at commit
   5141bdf3e215fc91341f706bc73a38d50c0e25c6 (MIT), which adapted it to
-  ESP-IDF 5 and the ESP32-P4. The only change here is the name of the mDNS
-  component in its CMakeLists.txt. raop.c contains the RSA key that open
-  AirPlay 1 receivers have shared since 2011. It is not issued by Apple to
-  this project, and this receiver is not certified by Apple.
+  ESP-IDF 5 and the ESP32-P4. Changed here: the name of the mDNS component
+  in CMakeLists.txt, and log_util.h, which was written anew for this project
+  because the original carried a GPL-3.0 header. raop.c contains the RSA key
+  that open AirPlay 1 receivers have shared since 2011. It is not issued by
+  Apple to this project, and this receiver is not certified by Apple.
 
 - components/alac
-  Apple Lossless decoder, https://github.com/macosforge/alac. Apache-2.0
-  (components/alac/APPLE_LICENSE.txt). The C wrapper follows philippe44's
+  Apple Lossless decoder, https://github.com/macosforge/alac. Apache-2.0,
+  as stated in the header of each file. The C wrapper follows philippe44's
   (MIT). Taken from the same p4-speaker commit, unmodified.
 
 - main/font_cn_20.c, main/font_cn_28.c
