@@ -7,6 +7,8 @@
 <p align="center"><img src="docs/playing.png" width="230" alt="Now playing: cover, title, three lyric lines, progress bar and controls"> <img src="docs/stations.png" width="230" alt="Source tabs and the station list"> <img src="docs/spotify.png" width="230" alt="Spotify remote page"> <img src="docs/lyrics.png" width="230" alt="Full-screen lyrics"></p>
 <p align="center"><sub>Rendered on a PC from the real UI code with demo songs and artwork. These are not photos of a device. The interface is in Chinese.</sub></p>
 
+**Board site:** [flash this firmware from the browser (beta)](https://p4a.doit.am/en/flash/?app=music) · [project page](https://p4a.doit.am/en/apps/music/) · [wiring and tutorials](https://p4a.doit.am/en/docs/)
+
 ## Five sources
 
 A row of tabs at the top switches the source. The playing page always says where the sound comes from and where it goes.

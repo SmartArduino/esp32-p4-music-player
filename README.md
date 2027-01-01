@@ -7,6 +7,8 @@
 <p align="center"><img src="docs/playing.png" width="230" alt="播放页：封面、歌名、三行歌词、进度条和播放按钮"> <img src="docs/stations.png" width="230" alt="音源切换栏和电台列表"> <img src="docs/spotify.png" width="230" alt="Spotify 遥控页"> <img src="docs/lyrics.png" width="230" alt="全屏歌词"></p>
 <p align="center"><sub>界面程序在电脑上的渲染结果，歌曲和封面是演示数据，不是真机照片。</sub></p>
 
+**开发板资料站：** [网页烧录这个固件（测试版）](https://p4a.doit.am/flash/?app=music) · [项目介绍](https://p4a.doit.am/apps/music/) · [接线和上手教程](https://p4a.doit.am/docs/)
+
 ## 五种音源
 
 屏幕顶部一排按钮切换音源，播放页顶部始终写明声音从哪来、从哪出。
