@@ -179,6 +179,11 @@ bash test/run.sh        # 在 Linux 或 WSL 里运行，需要 GCC、CMake、Nin
 - [esp32-p4-cast](https://github.com/SmartArduino/esp32-p4-cast)：无线投屏接收器，支持安卓手机镜像、浏览器共享电脑屏幕、照片，以及隔空播放和 DLNA 音乐（已编译通过，还没有上板测试）
 - [esp32-p4-matter-panel](https://github.com/SmartArduino/esp32-p4-matter-panel)：Matter 中控屏，用板上的摄像头扫码添加设备，在局域网内控制灯、窗帘、空调、门锁和传感器（已编译通过，还没有上板测试）
 - [tessera-deck](https://github.com/SmartArduino/tessera-deck/tree/espp4-a)：电脑的触摸快捷键面板，用 USB 连接（移植自 MIT 开源项目，已编译通过，还没有上板测试）
+- [tiny386](https://github.com/SmartArduino/tiny386/tree/espp4-a/esp/espp4a)：带屏幕键盘的 DOS 电脑，开机就是 FreeDOS，不用插卡（已编译通过，还没有上板测试）
+- [esp32flight](https://github.com/SmartArduino/esp32flight/tree/espp4-a)：桌面航班雷达，显示附近飞机的航线、高度和机型（已编译通过，还没有上板测试）
+- [draftling](https://github.com/SmartArduino/draftling/tree/espp4-a)：专心写作机，接键盘写 Markdown，支持拼音输入（已编译通过，还没有上板测试）
+- [esp32-usb-to-airprint](https://github.com/SmartArduino/esp32-usb-to-airprint/tree/espp4-a)：让 USB 打印机支持 AirPrint 无线打印（已编译通过，还没有上板测试）
+- [esp32-p4-airscope-pro](https://github.com/SmartArduino/esp32-p4-airscope-pro)：Wi-Fi 信道占用分析和抓包，存成 Wireshark 文件（已编译通过，还没有上板测试）
 - [awesome-esp32-p4](https://github.com/SmartArduino/awesome-esp32-p4)：ESP32-P4 项目列表
 
 ## 致谢与许可

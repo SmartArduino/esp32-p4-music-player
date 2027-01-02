@@ -179,6 +179,11 @@ Not done yet, contributions welcome:
 - [esp32-p4-cast](https://github.com/SmartArduino/esp32-p4-cast): a wireless display for Android phone mirroring, a PC screen shared from the browser, photos, and AirPlay and DLNA music (it builds, not run on the board yet)
 - [esp32-p4-matter-panel](https://github.com/SmartArduino/esp32-p4-matter-panel): a Matter controller with a touch screen: scan a device's QR code with the camera, then control lights, blinds, climate, locks and sensors over the local network (it builds, not run on the board yet)
 - [tessera-deck](https://github.com/SmartArduino/tessera-deck/tree/espp4-a): a touch macro panel for your PC on the same board, connected over USB (port of an MIT project; it builds, not run on the board yet)
+- [tiny386](https://github.com/SmartArduino/tiny386/tree/espp4-a/esp/espp4a): a DOS PC with its keyboard on the touch screen; starts FreeDOS without a card (builds, not run on the board yet)
+- [esp32flight](https://github.com/SmartArduino/esp32flight/tree/espp4-a): a desk flight radar with the aircraft around you, their routes, heights and types (builds, not run on the board yet)
+- [draftling](https://github.com/SmartArduino/draftling/tree/espp4-a): a distraction-free writing device for Markdown, for a USB or Bluetooth keyboard (builds, not run on the board yet)
+- [esp32-usb-to-airprint](https://github.com/SmartArduino/esp32-usb-to-airprint/tree/espp4-a): makes a USB printer an AirPrint printer (builds, not run on the board yet)
+- [esp32-p4-airscope-pro](https://github.com/SmartArduino/esp32-p4-airscope-pro): Wi-Fi air-time analyzer and packet recorder for Wireshark (builds, not run on the board yet)
 - [awesome-esp32-p4](https://github.com/SmartArduino/awesome-esp32-p4): a list of ESP32-P4 projects
 
 ## Credits and license
